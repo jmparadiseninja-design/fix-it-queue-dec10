@@ -1,0 +1,115 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fix-It Queue - Universal</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f2f2f2;margin:0;padding:12px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+h1{margin:0;font-size:28px} h1 span{color:#e67e22}
+input,select,textarea{width:100%;padding:11px;margin:6px 0;border:1px solid #ddd;border-radius:10px;font-size:16px;box-sizing:border-box}
+button{width:100%;padding:13px;border:0;border-radius:12px;font-size:17px;font-weight:bold;margin-top:8px;cursor:pointer}
+.btn-est{background:#f1c40f;color:#000}.btn-add{background:#27ae60;color:#fff}
+.wheel{font-size:50px;text-align:center;cursor:pointer}
+.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.job{border:1px solid #eee;border-radius:10px;padding:10px;margin:8px 0}
+.badge{display:inline-block;padding:3px 8px;border-radius:20px;font-size:12px;background:#eee}
+iframe{width:100%;height:320px;border:0;border-radius:12px}
+.small{font-size:13px;color:#555}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>🔧 Fix-It <span>Queue</span> - Universal</h1>
+<p class="small">For ANY handyman / ANY business. Change Owner Name + Email below and it works for them. Free estimate. Pay only if you hire.</p>
+<div class="wheel" onclick="this.classList.add('spin');setTimeout(()=>this.classList.remove('spin'),1000)">🎡</div>
+<p style="text-align:center" class="small">Tap wheel to spin - Relay is passing your job along</p>
+<iframe src="https://www.youtube.com/embed/NyNnCtEI3PU" allowfullscreen></iframe>
+<p class="small">If video has no sound, tap video then tap speaker 🔊 icon. Or tap Watch on YouTube.</p>
+<a href="https://youtube.com/shorts/NyNnCtEI3PU" target="_blank"><button style="background:#ff0000;color:#fff">▶ Watch on YouTube Shorts</button></a>
+</div>
+<div class="card">
+<h2>Customer</h2>
+<input id="name" placeholder="Your Name * - ex: Emily B">
+<input id="email" placeholder="Your Email">
+<input id="phone" placeholder="Your Phone">
+<input id="city" placeholder="City - ex: Brampton">
+<textarea id="problem" placeholder="What needs fixing? * - ex: Broken tap"></textarea>
+<select id="priority"><option>Standard</option><option>Emergency</option></select>
+<h2>Owner / Handyman - Change This For Any Business</h2>
+<input id="owner_name" placeholder="Owner Name - ex: Jayson Marayag">
+<input id="owner_email" placeholder="Owner Email">
+<button class="btn-est" onclick="doEstimate()">Press Estimate</button>
+<div id="estimateBox" style="text-align:center;font-weight:bold;padding:10px;background:#fff3cd;border-radius:10px;margin-top:8px">Press Estimate to see $80 - $120</div>
+<p class="small">Camera / Gallery / Video - Take a photo or video of the job</p>
+<input type="file" accept="image/*" capture="environment">
+<input type="file" accept="image/*">
+<input type="file" accept="video/*" capture="environment">
+<button class="btn-add" onclick="addTicket()">+ ADD Ticket</button>
+</div>
+<div class="card">
+<h2>Queue Feed - Live</h2>
+<p id="counts">Waiting: 0 | In Progress: 0 | Done: 0</p>
+<div id="feed">Loading...</div>
+</div>
+<div class="card">
+<a href="index.html"><button style="background:#111;color:#fff">← Back to Main Fix-It Queue</button></a>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://xypzrkcocsfypvngjczz.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_T7PM84Ja0lSqslzzzzzLlg_doWck9kI";
+const TABLE = "jobs-dec10";
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let currentEstimate = "$80 - $120";
+function doEstimate(){
+  currentEstimate = "$80 - $120";
+  document.getElementById('estimateBox').innerText = "$80 - $120 Starting Estimate - Free Estimate";
+}
+async function addTicket(){
+  const name = document.getElementById('name').value.trim();
+  const problem = document.getElementById('problem').value.trim();
+  if(!name || !problem){ alert("Please fill Name and Problem"); return; }
+  const payload = {
+    name: name,
+    email: document.getElementById('email').value.trim(),
+    phone: document.getElementById('phone').value.trim(),
+    owner_name: document.getElementById('owner_name').value.trim() || "Jayson Marayag",
+    owner_email: document.getElementById('owner_email').value.trim(),
+    city: document.getElementById('city').value.trim(),
+    problem: problem,
+    priority: document.getElementById('priority').value,
+    estimate: currentEstimate,
+    status: "Waiting"
+  };
+  const { error } = await supabaseClient.from(TABLE).insert([payload]);
+  if(error){ alert("Error: " + error.message); return; }
+  alert("Ticket Sent! Check Supabase > jobs-dec10");
+  document.getElementById('problem').value = "";
+  loadJobs();
+}
+async function setStatus(id, status){
+  await supabaseClient.from(TABLE).update({status: status}).eq('id', id);
+  loadJobs();
+}
+async function loadJobs(){
+  const { data, error } = await supabaseClient.from(TABLE).select("*").order('created_at', {ascending:false});
+  if(error){ document.getElementById('feed').innerText = "Error: " + error.message; return; }
+  const w = data.filter(x=>x.status==="Waiting").length;
+  const p = data.filter(x=>x.status==="In Progress").length;
+  const d = data.filter(x=>x.status==="Done").length;
+  document.getElementById('counts').innerText = "Waiting: "+w+" | In Progress: "+p+" | Done: "+d;
+  if(!data.length){ document.getElementById('feed').innerText = "No jobs yet. Add your first ticket."; return; }
+  document.getElementById('feed').innerHTML = data.map(j=>`
+    <div class="job"><b>${j.name||''}</b> → ${j.owner_name||''}<br>
+    ${j.problem||''}<br>
+    <span class="badge">${j.priority||'Standard'} • ${j.status||'Waiting'}</span> <span class="badge">${j.estimate||''}</span><br>
+    <button style="width:48%;background:#f39c12;color:#fff;padding:8px" onclick="setStatus(${j.id},'In Progress')">Start</button>
+    <button style="width:48%;background:#27ae60;color:#fff;padding:8px" onclick="setStatus(${j.id},'Done')">Done</button>
+    </div>`).join("");
+}
+loadJobs();
+</script>
+</body>
+</html>
